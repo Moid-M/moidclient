@@ -1,6 +1,8 @@
 plugins {
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'maven-publish'
+    // Shades Javalin + Kotlin into the jar WITH RELOCATION - see shadowJar block.
+    id 'com.gradleup.shadow' version '9.6.1'
 }
 
 version = "${project.mod_version}+${sc.current.version}"
@@ -41,6 +43,15 @@ dependencies {
     testImplementation "junit:junit:4.13.2"
 }
 
+// Optional dev-run helper: -PextraMod=<path.jar> puts a third-party mod on the
+// client run classpath, for reproducing issues against other mods (e.g. Essential).
+// Affects runClient only; it never ends up in the published jar.
+if (project.hasProperty('extraMod')) {
+    dependencies {
+        clientRuntimeOnly files(project.property('extraMod'))
+    }
+}
+
 processResources {
     inputs.property "version", project.version
     inputs.property "mc_version", project.minecraft_version
@@ -66,17 +77,35 @@ java {
     targetCompatibility = JavaVersion.toVersion(targetJavaVersion)
 }
 
-jar {
+// The deliverable jar: our classes + resources + Javalin/Jetty/Kotlin shaded in.
+// Kotlin is RELOCATED under com.moidclient.libs so our bundled stdlib/reflect can
+// never collide with other mods' Kotlin (Essential + fabric-language-kotlin): an
+// unrelocated older stdlib used to win the classpath war and crash Essential with
+// NoSuchMethodError on kotlin.jvm.internal.CallableReference.getBoundContextArguments.
+shadowJar {
+    configurations = [project.configurations.shadow]
+    // splitEnvironmentSourceSets: loom feeds these source sets to `jar`, replicate here
+    from sourceSets.main.output
+    from sourceSets.client.output
+    // projectDir is versions/<v> under Stonecutter - LICENSE lives at the repo root
+    from(rootProject.file('LICENSE')) {
+        rename { 'LICENSE_Moid-Client' }
+    }
     archiveBaseName = "Moid-Client"
     archiveVersion = "v${project.version}"
     archiveClassifier = ""
-    from("LICENSE") {
-        rename { "${it}_${project.base.archivesName.get()}" }
-    }
-    // include web assets (already in resources)
-    // shadow Javalin + deps into jar so user doesn't need extra mods folder jars
-    from { configurations.shadow.collect { it.isDirectory() ? it : zipTree(it) } }
+    relocate 'kotlin', 'com.moidclient.libs.kotlin'
+    mergeServiceFiles()
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+jar {
+    // superseded by the relocated shadowJar above (same output name)
+    enabled = false
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('shadowJar')
 }
 
 publishing {

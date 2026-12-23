@@ -98,7 +98,8 @@ public final class FreeLookManager {
     public static void onTurn(double x, double y) {
         try {
             yaw += (float) (x * 0.15F * sensitivity);
-            pitch = Mth.clamp(pitch + (float) (y * 0.15F * sensitivity), -90.0F, 90.0F);
+            // Mth.clamp was removed in 26.4 and Math.max/min is identical anyway.
+            pitch = Math.max(-90.0F, Math.min(90.0F, pitch + (float) (y * 0.15F * sensitivity)));
         } catch (Exception ignored) {}
     }
 

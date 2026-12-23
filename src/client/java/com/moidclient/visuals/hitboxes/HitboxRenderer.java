@@ -7,10 +7,10 @@ import com.moidclient.module.ModuleDef;
 import com.moidclient.module.ModuleOption;
 import com.moidclient.util.ColorUtil;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.util.Mth;
@@ -99,6 +99,13 @@ public final class HitboxRenderer {
                 Entity viewEntity = mc.getCameraEntity();
                 float partial = tickPartial();
 
+                // Resolved once per frame from the (version-specific) render
+                // context so the draw helpers below never name its type -
+                // Fabric renamed it in 26.4 (LevelRenderContext -> LevelSubmitContext).
+                VertexConsumer immediate = immediateBuffer(context, alpha);
+                SubmitNodeCollector collector = context.submitNodeCollector();
+                PoseStack poseStack = context.poseStack();
+
                 for (Entity entity : mc.level.entitiesForRendering()) {
                     try {
                         if (entity == null || entity.isRemoved()) continue;
@@ -122,7 +129,7 @@ public final class HitboxRenderer {
                         AABB box = new AABB(
                                 ix - w / 2, iy - padding, iz - d / 2,
                                 ix + w / 2, iy - padding + h, iz + d / 2);
-                        drawBox(context, box, cam, rgb[0], rgb[1], rgb[2], alpha, width);
+                        drawBox(poseStack, immediate, collector, box, cam, rgb[0], rgb[1], rgb[2], alpha, width);
 
                         if (mod.hitboxEyeLine && entity instanceof LivingEntity living) {
                             // Anchor on the interpolated body position: getEyePosition()
@@ -132,7 +139,7 @@ public final class HitboxRenderer {
                             double ey = iy + living.getEyeHeight();
                             double ez = iz;
                             Vec3 look = living.getLookAngle();
-                            drawSegment(context,
+                            drawSegment(poseStack, immediate, collector,
                                     ex, ey, ez,
                                     ex + look.x * eyeLen, ey + look.y * eyeLen, ez + look.z * eyeLen,
                                     cam, rgb[0], rgb[1], rgb[2], alpha, width);
@@ -181,7 +188,8 @@ public final class HitboxRenderer {
         }
     }
 
-    private static void drawBox(LevelRenderContext context, AABB box, Vec3 cam,
+    private static void drawBox(PoseStack poseStack, VertexConsumer immediate, SubmitNodeCollector collector,
+                                AABB box, Vec3 cam,
                                 float r, float g, float b, float a, float width) {
         double w = box.maxX - box.minX;
         double h = box.maxY - box.minY;
@@ -189,8 +197,6 @@ public final class HitboxRenderer {
         double ox = box.minX - cam.x;
         double oy = box.minY - cam.y;
         double oz = box.minZ - cam.z;
-        var poseStack = context.poseStack();
-        VertexConsumer immediate = immediateBuffer(context, a);
         if (immediate != null) {
             poseStack.pushPose();
             try {
@@ -203,7 +209,7 @@ public final class HitboxRenderer {
             poseStack.pushPose();
             try {
                 poseStack.translate(ox, oy, oz);
-                context.submitNodeCollector().submitCustomGeometry(poseStack, a >= 0.99f ? RenderTypes.lines() : RenderTypes.linesTranslucent(), (pose, consumer) ->
+                collector.submitCustomGeometry(poseStack, a >= 0.99f ? RenderTypes.lines() : RenderTypes.linesTranslucent(), (pose, consumer) ->
                     boxEdges(pose, consumer, w, h, d, r, g, b, a, width)
                 );
             } finally {
@@ -212,12 +218,10 @@ public final class HitboxRenderer {
         }
     }
 
-    private static void drawSegment(LevelRenderContext context,
+    private static void drawSegment(PoseStack poseStack, VertexConsumer immediate, SubmitNodeCollector collector,
                                     double x1, double y1, double z1,
                                     double x2, double y2, double z2, Vec3 cam,
                                     float r, float g, float b, float a, float width) {
-        var poseStack = context.poseStack();
-        VertexConsumer immediate = immediateBuffer(context, a);
         if (immediate != null) {
             poseStack.pushPose();
             try {
@@ -233,7 +237,7 @@ public final class HitboxRenderer {
             poseStack.pushPose();
             try {
                 poseStack.translate(-cam.x, -cam.y, -cam.z);
-                context.submitNodeCollector().submitCustomGeometry(poseStack, a >= 0.99f ? RenderTypes.lines() : RenderTypes.linesTranslucent(), (pose, consumer) ->
+                collector.submitCustomGeometry(poseStack, a >= 0.99f ? RenderTypes.lines() : RenderTypes.linesTranslucent(), (pose, consumer) ->
                     edge(pose, consumer,
                             (float) x1, (float) y1, (float) z1,
                             (float) x2, (float) y2, (float) z2,
@@ -285,7 +289,7 @@ public final class HitboxRenderer {
     private static boolean immediateProbed = false;
     private static boolean immediateAvailable = false;
 
-    private static VertexConsumer immediateBuffer(LevelRenderContext context, float alpha) {
+    private static VertexConsumer immediateBuffer(Object context, float alpha) {
         try {
             if (!immediateProbed) {
                 try {

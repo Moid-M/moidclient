@@ -134,13 +134,28 @@ public final class NativeKeys {
     /** Hold-state for a dashboard (GLFW) mouse button (0 = left, 1 = right, 2 = middle). */
     public static boolean isMouseDown(Minecraft mc, int glfwButton) {
         try {
-            if (mc == null || mc.mouseHandler == null) return false;
+            if (mc == null || mc.getWindow() == null) return false;
+            if (glfwButton < 0 || glfwButton > 2) return false;
+            //? if >=26.4 {
+            /*// MouseHandler lost its isLeftPressed()/isRightPressed()/isMiddlePressed()
+            // accessors in 26.4, and GLFW is gone entirely (windowing is SDL now).
+            // SDL_GetMouseState returns a bitmask: bit0 = left, bit1 = middle,
+            // bit2 = right; the dashboard codes are 0 = left, 1 = right, 2 = middle.
+            int sdlBit = switch (glfwButton) {
+                case 0 -> 1 << 0; // left
+                case 1 -> 1 << 2; // right
+                default -> 1 << 1; // middle
+            };
+            return (org.lwjgl.sdl.SDLMouse.nSDL_GetMouseState(0L, 0L) & sdlBit) != 0;
+            *///?} else {
+            if (mc.mouseHandler == null) return false;
             return switch (glfwButton) {
                 case 0 -> mc.mouseHandler.isLeftPressed();
                 case 1 -> mc.mouseHandler.isRightPressed();
                 case 2 -> mc.mouseHandler.isMiddlePressed();
                 default -> false;
             };
+            //?}
         } catch (Exception e) {
             return false;
         }

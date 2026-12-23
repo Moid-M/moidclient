@@ -8,7 +8,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.moidclient.util.ColorUtil;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -71,9 +70,11 @@ public final class BlockOutlineRenderer {
      * Immediate line buffer when the platform offers one (26.1). Resolved via
      * reflection (lookups cached) so the same source also compiles where it
      * doesn't exist - returns null there and the caller uses the submit
-     * pipeline instead.
+     * pipeline instead. Takes Object because Fabric's render context type
+     * was renamed (LevelRenderContext -> LevelSubmitContext) in 26.4; only
+     * reflection ever touches it.
      */
-    private static VertexConsumer immediateLinesBuffer(LevelRenderContext context, float alpha) {
+    private static VertexConsumer immediateLinesBuffer(Object context, float alpha) {
         try {
             if (!immediateProbed) {
                 try {
