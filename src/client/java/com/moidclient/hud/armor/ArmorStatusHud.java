@@ -1,7 +1,7 @@
 package com.moidclient.hud.armor;
 
 import com.moidclient.config.ConfigManager;
-import com.moidclient.hud.HudCompat;
+import com.moidclient.hud.HudRenderer;
 import com.moidclient.module.LiveStats;
 import com.moidclient.module.ModuleDef;
 import com.moidclient.module.ModuleOption;
@@ -56,38 +56,22 @@ public final class ArmorStatusHud {
     private record Layout(List<Placed> items, int w, int h) {}
 
     public static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, ConfigManager config) {
-        if (config == null) return;
-        ConfigManager.ModuleConfig mod = config.getModule("armorStatus");
-        if (mod == null || !mod.enabled) return;
-        if (HudCompat.isHudHidden(Minecraft.getInstance())) return;
+        ConfigManager.ModuleConfig mod = HudRenderer.begin(config, "armorStatus");
+        if (mod == null) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.font == null) return;
 
         List<Row> rows = collectRows(mod);
         if (rows.isEmpty()) return;
 
-        int x = mod.x;
-        int y = mod.y;
-        double scale = mod.scale;
-        if (scale <= 0) scale = 1.0;
-
         var font = mc.font;
         Layout layout = layout(mod, rows, font::width);
-        boolean shadow = mod.shadow;
 
-        Matrix3x2fStack pose = graphics.pose();
-        pose.pushMatrix();
+        Matrix3x2fStack pose = HudRenderer.pushPose(graphics, mod);
         try {
-            pose.translate(x, y);
-            pose.scale((float) scale, (float) scale);
-            if (mod.background) {
-                int bg;
-                try { bg = ColorUtil.parseHex(mod.backgroundColor != null ? mod.backgroundColor : "#1A1B20", mod.backgroundOpacity); }
-                catch (Exception e) { bg = ColorUtil.withOpacity(0x1A1B20, mod.backgroundOpacity); }
-                graphics.fill(-3, -3, layout.w() + 3, layout.h() + 3, bg);
-            }
+            HudRenderer.plate(graphics, mod, layout.w(), layout.h());
             for (Placed p : layout.items()) {
-                drawItem(graphics, font, mod, shadow, p);
+                drawItem(graphics, font, mod, p);
             }
         } finally {
             pose.popMatrix();
@@ -95,7 +79,7 @@ public final class ArmorStatusHud {
     }
 
     private static void drawItem(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font,
-                                 ConfigManager.ModuleConfig mod, boolean shadow, Placed p) {
+                                 ConfigManager.ModuleConfig mod, Placed p) {
         String side = labelSide(mod);
         int iconX = p.x();
         int iconY = p.y();
@@ -123,7 +107,7 @@ public final class ArmorStatusHud {
         }
         graphics.item(p.stack(), iconX, iconY);
         if (!p.label().isEmpty()) {
-            graphics.text(font, p.label(), textX, textY, rowColor(mod, p.stack()), shadow);
+            graphics.text(font, p.label(), textX, textY, rowColor(mod, p.stack()), mod.shadow);
         }
     }
 
@@ -251,13 +235,7 @@ public final class ArmorStatusHud {
         if (mod.armorDynamicColor && frac >= 0) {
             return healthColor(frac, mod.opacity);
         }
-        if (mod.textColor != null && !mod.textColor.isEmpty()) {
-            try { return ColorUtil.parseHex(mod.textColor, mod.opacity); } catch (Exception e) { /* fall through */ }
-        }
-        if (mod.color != null && !mod.color.isEmpty()) {
-            try { return ColorUtil.parseHex(mod.color, mod.opacity); } catch (Exception e) { /* fall through */ }
-        }
-        return ColorUtil.parseHex("#FFFFFF", mod.opacity);
+        return HudRenderer.textColor(mod);
     }
 
     /** Remaining durability 0-1, or -1 for undamageable items. */

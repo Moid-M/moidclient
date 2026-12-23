@@ -1,16 +1,14 @@
 package com.moidclient.hud.cps;
 
 import com.moidclient.config.ConfigManager;
-import com.moidclient.hud.HudCompat;
 import com.moidclient.hud.HudManager;
+import com.moidclient.hud.HudRenderer;
 import com.moidclient.module.ModulePreview;
 import com.moidclient.module.ModuleDef;
 import com.moidclient.module.ModuleOption;
-import com.moidclient.util.ColorUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.DeltaTracker;
-import org.joml.Matrix3x2fStack;
 
 import java.util.Deque;
 import java.util.concurrent.ConcurrentLinkedDeque;
@@ -117,57 +115,23 @@ public final class CpsHud {
     }
 
     public static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, ConfigManager config) {
-        if (config == null) return;
-        ConfigManager.ModuleConfig mod = config.getModule("cpsCounter");
-        if (mod == null || !mod.enabled) return;
-        if (HudCompat.isHudHidden(Minecraft.getInstance())) return;
+        ConfigManager.ModuleConfig mod = HudRenderer.begin(config, "cpsCounter");
+        if (mod == null) return;
 
         int left = getLeftCps();
         int right = getRightCps();
         String mode = mod.cpsMode != null ? mod.cpsMode : "both";
         String text = formatText(mod, left, right);
 
-        int color;
         // dynamic color: low cps muted, high cps green
-        boolean useDynamic = mod.cpsDynamicColor;
-        if (useDynamic) {
+        int color;
+        if (mod.cpsDynamicColor) {
             int cpsForColor = "right".equals(mode) ? right : "left".equals(mode) ? left : Math.max(left, right);
             color = colorForCps(cpsForColor, mod.opacity);
-        } else if (mod.textColor != null && !mod.textColor.isEmpty()) {
-            try { color = ColorUtil.parseHex(mod.textColor, mod.opacity); } catch (Exception e) { color = ColorUtil.parseHex("#FFFFFF", mod.opacity); }
-        } else if (mod.color != null && !mod.color.isEmpty()) {
-            try { color = ColorUtil.parseHex(mod.color, mod.opacity); } catch (Exception e) { color = ColorUtil.parseHex("#FFFFFF", mod.opacity); }
         } else {
-            color = ColorUtil.parseHex("#FFFFFF", mod.opacity);
+            color = HudRenderer.textColor(mod);
         }
-        boolean shadow = mod.shadow;
-
-        int x = mod.x;
-        int y = mod.y;
-        double scale = mod.scale;
-        if (scale <= 0) scale = 1.0;
-
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.font == null) return;
-        var font = mc.font;
-        int textW = font.width(text);
-        int textH = 9;
-
-        Matrix3x2fStack pose = graphics.pose();
-        pose.pushMatrix();
-        try {
-            pose.translate(x, y);
-            pose.scale((float) scale, (float) scale);
-            if (mod.background) {
-                int bg;
-                try { bg = ColorUtil.parseHex(mod.backgroundColor != null ? mod.backgroundColor : "#1A1B20", mod.backgroundOpacity); }
-                catch (Exception e) { bg = ColorUtil.withOpacity(0x1A1B20, mod.backgroundOpacity); }
-                graphics.fill(-3, -3, textW + 3, textH + 3, bg);
-            }
-            graphics.text(font, text, 0, 0, color, shadow);
-        } finally {
-            pose.popMatrix();
-        }
+        HudRenderer.text(graphics, mod, text, color);
     }
 
     /** Shared text builder used by both the in-game HUD and the dashboard preview. */

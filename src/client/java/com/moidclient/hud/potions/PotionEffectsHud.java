@@ -1,12 +1,11 @@
 package com.moidclient.hud.potions;
 
 import com.moidclient.config.ConfigManager;
-import com.moidclient.hud.HudCompat;
+import com.moidclient.hud.HudRenderer;
 import com.moidclient.module.LiveStats;
 import com.moidclient.module.ModuleDef;
 import com.moidclient.module.ModuleOption;
 import com.moidclient.module.ModulePreview;
-import com.moidclient.util.ColorUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.DeltaTracker;
@@ -45,48 +44,29 @@ public final class PotionEffectsHud {
     private record Row(String text, Integer color) {}
 
     public static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, ConfigManager config) {
-        if (config == null) return;
-        ConfigManager.ModuleConfig mod = config.getModule("potionEffects");
-        if (mod == null || !mod.enabled) return;
-        if (HudCompat.isHudHidden(Minecraft.getInstance())) return;
+        ConfigManager.ModuleConfig mod = HudRenderer.begin(config, "potionEffects");
+        if (mod == null) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.font == null) return;
 
         List<Row> rows = collectRows(mod);
         if (rows.isEmpty()) return;
 
-        int x = mod.x;
-        int y = mod.y;
-        double scale = mod.scale;
-        if (scale <= 0) scale = 1.0;
-
         var font = mc.font;
         int boxW = 0;
         for (Row row : rows) boxW = Math.max(boxW, font.width(row.text()));
         int boxH = rows.size() * ROW_H - 1;
-        boolean shadow = mod.shadow;
+        int alpha = (int) Math.round(Math.max(0, Math.min(1, mod.opacity)) * 255);
 
-        Matrix3x2fStack pose = graphics.pose();
-        pose.pushMatrix();
+        Matrix3x2fStack pose = HudRenderer.pushPose(graphics, mod);
         try {
-            pose.translate(x, y);
-            pose.scale((float) scale, (float) scale);
-            if (mod.background) {
-                int bg;
-                try { bg = ColorUtil.parseHex(mod.backgroundColor != null ? mod.backgroundColor : "#1A1B20", mod.backgroundOpacity); }
-                catch (Exception e) { bg = ColorUtil.withOpacity(0x1A1B20, mod.backgroundOpacity); }
-                graphics.fill(-3, -3, boxW + 3, boxH + 3, bg);
-            }
+            HudRenderer.plate(graphics, mod, boxW, boxH);
             for (int i = 0; i < rows.size(); i++) {
                 Row row = rows.get(i);
-                int color;
-                if (row.color() != null) {
-                    int alpha = (int) Math.round(Math.max(0, Math.min(1, mod.opacity)) * 255);
-                    color = (alpha << 24) | (row.color() & 0xFFFFFF);
-                } else {
-                    color = defaultColor(mod);
-                }
-                graphics.text(font, row.text(), 0, i * ROW_H, color, shadow);
+                int color = row.color() != null
+                        ? (alpha << 24) | (row.color() & 0xFFFFFF)
+                        : HudRenderer.textColor(mod);
+                graphics.text(font, row.text(), 0, i * ROW_H, color, mod.shadow);
             }
         } finally {
             pose.popMatrix();
@@ -144,16 +124,6 @@ public final class PotionEffectsHud {
             }
         } catch (Exception ignored) {}
         return rows;
-    }
-
-    private static int defaultColor(ConfigManager.ModuleConfig mod) {
-        if (mod.textColor != null && !mod.textColor.isEmpty()) {
-            try { return ColorUtil.parseHex(mod.textColor, mod.opacity); } catch (Exception e) { /* fall through */ }
-        }
-        if (mod.color != null && !mod.color.isEmpty()) {
-            try { return ColorUtil.parseHex(mod.color, mod.opacity); } catch (Exception e) { /* fall through */ }
-        }
-        return ColorUtil.parseHex("#FFFFFF", mod.opacity);
     }
 
     private static String formatDuration(net.minecraft.world.effect.MobEffectInstance inst) {

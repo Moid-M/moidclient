@@ -1,7 +1,7 @@
 package com.moidclient.hud.keystrokes;
 
 import com.moidclient.config.ConfigManager;
-import com.moidclient.hud.HudCompat;
+import com.moidclient.hud.HudRenderer;
 import com.moidclient.module.LiveStats;
 import com.moidclient.module.ModuleDef;
 import com.moidclient.module.ModuleOption;
@@ -87,10 +87,8 @@ public final class KeystrokesHud {
     }
 
     public static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, ConfigManager config) {
-        if (config == null) return;
-        ConfigManager.ModuleConfig mod = config.getModule("keystrokes");
-        if (mod == null || !mod.enabled) return;
-        if (HudCompat.isHudHidden(Minecraft.getInstance())) return;
+        ConfigManager.ModuleConfig mod = HudRenderer.begin(config, "keystrokes");
+        if (mod == null) return;
 
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) return;
@@ -119,9 +117,6 @@ public final class KeystrokesHud {
             try { pressedHex = config.getAccentColor(); } catch (Exception e) { pressedHex = "#FFFFFF"; }
         }
 
-        int x = mod.x;
-        int y = mod.y;
-        double scale = mod.scale <= 0 ? 1.0 : mod.scale;
         double opacity = mod.opacity;
         double bgOpacity = mod.backgroundOpacity;
         String bgColor = mod.backgroundColor != null ? mod.backgroundColor : "#1A1B20";
@@ -137,12 +132,8 @@ public final class KeystrokesHud {
         if (mc.font == null) return;
         var font = mc.font;
 
-        Matrix3x2fStack pose = graphics.pose();
-        pose.pushMatrix();
+        Matrix3x2fStack pose = HudRenderer.pushPose(graphics, mod);
         try {
-            pose.translate(x, y);
-            pose.scale((float) scale, (float) scale);
-
             int curY = 0;
             // Row 1: W centered
             if (showW) {

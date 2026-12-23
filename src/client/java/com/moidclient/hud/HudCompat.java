@@ -8,13 +8,16 @@ import java.lang.reflect.Method;
 /**
  * Version-proof F1 HUD-hidden check.
  * 26.1 keeps a boolean on options (options.hideGui), 26.2+ moved it to
- * gui.getHud().isHidden(). Resolved once via reflection so one source
- * compiles and runs on every supported version.
+ * gui.hud.isHidden() - exposed as a public field (never a getHud() method,
+ * which older versions of this file assumed and silently fell through).
+ * Resolved once via reflection so one source compiles and runs on every
+ * supported version.
  */
 public final class HudCompat {
     private static volatile int mode = 0; // 0 = unknown, 1 = 26.2+ style, 2 = 26.1 style
     private static Field guiField;
     private static Method getHudMethod;
+    private static Field hudField;
     private static Method isHiddenMethod;
     private static Field optionsField;
     private static Field hideGuiField;
@@ -32,7 +35,7 @@ public final class HudCompat {
             if (mode == 1) {
                 Object gui = guiField.get(mc);
                 if (gui == null) return false;
-                Object hud = getHudMethod.invoke(gui);
+                Object hud = getHudMethod != null ? getHudMethod.invoke(gui) : hudField.get(gui);
                 if (hud == null) return false;
                 return (Boolean) isHiddenMethod.invoke(hud);
             } else if (mode == 2) {
@@ -50,8 +53,19 @@ public final class HudCompat {
             guiField = field(Minecraft.class, "gui");
             Object gui = guiField.get(mc);
             Class<?> guiClass = gui != null ? gui.getClass() : Class.forName("net.minecraft.client.gui.Gui");
-            getHudMethod = method(guiClass, "getHud");
-            Object hud = gui != null ? getHudMethod.invoke(gui) : null;
+            // 26.2+ exposes the Hud as a public field; older builds used a
+            // getter. Try both, then fall through to the 26.1 options style.
+            try {
+                getHudMethod = method(guiClass, "getHud");
+            } catch (Exception e) {
+                hudField = field(guiClass, "hud");
+            }
+            Object hud;
+            if (getHudMethod != null) {
+                hud = getHudMethod.invoke(gui);
+            } else {
+                hud = gui != null ? hudField.get(gui) : null;
+            }
             Class<?> hudClass = hud != null ? hud.getClass() : Class.forName("net.minecraft.client.gui.Hud");
             isHiddenMethod = method(hudClass, "isHidden");
             mode = 1;

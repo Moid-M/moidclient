@@ -33,21 +33,21 @@ public final class HudManager {
         if (initialized) return;
         initialized = true;
         config = cfg;
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "ping_hud"), (graphics, deltaTracker) -> PingHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "fps_hud"), (graphics, deltaTracker) -> FpsHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "tps_hud"), (graphics, deltaTracker) -> TpsHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "cps_hud"), (graphics, deltaTracker) -> CpsHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "keystrokes_hud"), (graphics, deltaTracker) -> KeystrokesHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "coords_hud"), (graphics, deltaTracker) -> CoordinatesHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "server_hud"), (graphics, deltaTracker) -> ServerHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "clock_hud"), (graphics, deltaTracker) -> ClockHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "biome_hud"), (graphics, deltaTracker) -> BiomeHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "session_hud"), (graphics, deltaTracker) -> SessionTimerHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "potions_hud"), (graphics, deltaTracker) -> PotionEffectsHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "armor_hud"), (graphics, deltaTracker) -> ArmorStatusHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "combo_hud"), (graphics, deltaTracker) -> ComboHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "reach_hud"), (graphics, deltaTracker) -> ReachHud.render(graphics, deltaTracker, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "memory_hud"), (graphics, deltaTracker) -> MemoryHud.render(graphics, deltaTracker, config));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "ping_hud"), HudRenderer.element((g, d) -> PingHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "fps_hud"), HudRenderer.element((g, d) -> FpsHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "tps_hud"), HudRenderer.element((g, d) -> TpsHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "cps_hud"), HudRenderer.element((g, d) -> CpsHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "keystrokes_hud"), HudRenderer.element((g, d) -> KeystrokesHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "coords_hud"), HudRenderer.element((g, d) -> CoordinatesHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "server_hud"), HudRenderer.element((g, d) -> ServerHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "clock_hud"), HudRenderer.element((g, d) -> ClockHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "biome_hud"), HudRenderer.element((g, d) -> BiomeHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "session_hud"), HudRenderer.element((g, d) -> SessionTimerHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "potions_hud"), HudRenderer.element((g, d) -> PotionEffectsHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "armor_hud"), HudRenderer.element((g, d) -> ArmorStatusHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "combo_hud"), HudRenderer.element((g, d) -> ComboHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "reach_hud"), HudRenderer.element((g, d) -> ReachHud.render(g, d, config)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("moidclient", "memory_hud"), HudRenderer.element((g, d) -> MemoryHud.render(g, d, config)));
     }
 
     public static int getCurrentPing() { return PingHud.getCurrentPing(); }
