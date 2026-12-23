@@ -8,6 +8,7 @@ import com.moidclient.utility.perspectiveskip.PerspectiveSkipManager;
 import com.moidclient.visuals.hitboxes.HitboxRenderer;
 import com.moidclient.network.NetworkPackets;
 import com.moidclient.server.ServerManager;
+import com.moidclient.util.TickLog;
 import com.moidclient.visuals.blockoutline.BlockOutlineRenderer;
 import com.moidclient.visuals.fullbright.FullbrightManager;
 import net.fabricmc.api.ClientModInitializer;
@@ -125,7 +126,7 @@ public class ClientMod implements ClientModInitializer {
         } catch (Exception e) { LOGGER.error("[MoidClient] Failed to adopt keybinds", e); }
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
-            try { PerspectiveSkipManager.onTick(client, configManager); } catch (Exception e) { LOGGER.error("[MoidClient] PerspectiveSkip tick failed", e); }
+            try { PerspectiveSkipManager.onTick(client, configManager); } catch (Exception e) { TickLog.error(LOGGER, "perspectiveskip-tick", "[MoidClient] PerspectiveSkip tick failed", e); }
         });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             try { if (statsRecorder != null) statsRecorder.saveAndClose(); } catch (Exception ignored) {}
@@ -175,8 +176,8 @@ public class ClientMod implements ClientModInitializer {
                 } catch (Exception ignored) {}
             }
             // cps tracking (every tick) with logging
-            try { CpsHud.onTick(); } catch (Exception e) { LOGGER.error("[MoidClient] Cps tick failed", e); }
-            try { com.moidclient.hud.combat.CombatTracker.onTick(client); } catch (Exception e) { LOGGER.error("[MoidClient] Combat tick failed", e); }
+            try { CpsHud.onTick(); } catch (Exception e) { TickLog.error(LOGGER, "cps-tick", "[MoidClient] Cps tick failed", e); }
+            try { com.moidclient.hud.combat.CombatTracker.onTick(client); } catch (Exception e) { TickLog.error(LOGGER, "combat-tick", "[MoidClient] Combat tick failed", e); }
             // stats history (1Hz): record locally even with no dashboard open
             if (++statsTick % 20 == 0) {
                 try {
@@ -207,18 +208,18 @@ public class ClientMod implements ClientModInitializer {
                         statsRecorder.recordSample(fps, ping, tps, mem);
                         statsRecorder.maybeSave();
                     }
-                } catch (Exception e) { LOGGER.error("[MoidClient] Stats tick failed", e); }
+                } catch (Exception e) { TickLog.error(LOGGER, "stats-tick", "[MoidClient] Stats tick failed", e); }
             }
-            try { FullbrightManager.onTick(configManager); } catch (Exception e) { LOGGER.error("[MoidClient] Fullbright tick failed", e); }
-            try { com.moidclient.utility.zoom.ZoomManager.onTick(client, configManager, zoomKey); } catch (Exception e) { LOGGER.error("[MoidClient] Zoom tick failed", e); }
-            try { com.moidclient.utility.freelook.FreeLookManager.onTick(client, configManager, freeLookKey); } catch (Exception e) { LOGGER.error("[MoidClient] FreeLook tick failed", e); }
-            try { com.moidclient.utility.togglesprint.ToggleSprintManager.onTick(client, configManager); } catch (Exception e) { LOGGER.error("[MoidClient] ToggleSprint tick failed", e); }
-            try { com.moidclient.utility.togglesneak.ToggleSneakManager.onTick(client, configManager); } catch (Exception e) { LOGGER.error("[MoidClient] ToggleSneak tick failed", e); }
-            try { com.moidclient.utility.autohide.AutohideManager.onTick(client, configManager); } catch (Exception e) { LOGGER.error("[MoidClient] Autohide tick failed", e); }
+            try { FullbrightManager.onTick(configManager); } catch (Exception e) { TickLog.error(LOGGER, "fullbright-tick", "[MoidClient] Fullbright tick failed", e); }
+            try { com.moidclient.utility.zoom.ZoomManager.onTick(client, configManager, zoomKey); } catch (Exception e) { TickLog.error(LOGGER, "zoom-tick", "[MoidClient] Zoom tick failed", e); }
+            try { com.moidclient.utility.freelook.FreeLookManager.onTick(client, configManager, freeLookKey); } catch (Exception e) { TickLog.error(LOGGER, "freelook-tick", "[MoidClient] FreeLook tick failed", e); }
+            try { com.moidclient.utility.togglesprint.ToggleSprintManager.onTick(client, configManager); } catch (Exception e) { TickLog.error(LOGGER, "togglesprint-tick", "[MoidClient] ToggleSprint tick failed", e); }
+            try { com.moidclient.utility.togglesneak.ToggleSneakManager.onTick(client, configManager); } catch (Exception e) { TickLog.error(LOGGER, "togglesneak-tick", "[MoidClient] ToggleSneak tick failed", e); }
+            try { com.moidclient.utility.autohide.AutohideManager.onTick(client, configManager); } catch (Exception e) { TickLog.error(LOGGER, "autohide-tick", "[MoidClient] Autohide tick failed", e); }
             // reverse keybind sync (Controls -> dashboard), throttled 1s:
             // adopt live bindings changed in-game so the dashboard follows.
             if (++keySyncTick % 20 == 0) {
-                try { syncKeybindsToDashboard(); } catch (Exception e) { LOGGER.error("[MoidClient] Keybind sync failed", e); }
+                try { syncKeybindsToDashboard(); } catch (Exception e) { TickLog.error(LOGGER, "keybind-sync", "[MoidClient] Keybind sync failed", e); }
             }
             // live stats for editor - throttled 20 ticks (1s) to keep WS stable
             // only poll/broadcast when at least one WS client is connected
@@ -228,7 +229,7 @@ public class ClientMod implements ClientModInitializer {
                     int fps = HudManager.getCurrentFps();
                     int cpsL = 0, cpsR = 0;
                     boolean w=false,a=false,s=false,d=false,space=false,shift=false,lmb=false,rmb=false;
-                    try { cpsL = CpsHud.getLeftCps(); cpsR = CpsHud.getRightCps(); } catch (Exception e) { LOGGER.warn("[MoidClient] cps get failed", e); }
+                    try { cpsL = CpsHud.getLeftCps(); cpsR = CpsHud.getRightCps(); } catch (Exception e) { TickLog.warn(LOGGER, "cps-get", "[MoidClient] cps get failed", e); }
                     try {
                         var mc = Minecraft.getInstance();
                         w = com.moidclient.utility.keybind.NativeKeys.isDown(mc, com.moidclient.utility.keybind.NativeKeys.GLFW_KEY_W);
@@ -240,14 +241,14 @@ public class ClientMod implements ClientModInitializer {
                             || com.moidclient.utility.keybind.NativeKeys.isDown(mc, com.moidclient.utility.keybind.NativeKeys.GLFW_KEY_RIGHT_SHIFT);
                         lmb = com.moidclient.utility.keybind.NativeKeys.isMouseDown(mc, com.moidclient.utility.keybind.NativeKeys.GLFW_MOUSE_LEFT);
                         rmb = com.moidclient.utility.keybind.NativeKeys.isMouseDown(mc, com.moidclient.utility.keybind.NativeKeys.GLFW_MOUSE_RIGHT);
-                    } catch (Exception e) { LOGGER.warn("[MoidClient] key poll failed", e); }
+                    } catch (Exception e) { TickLog.warn(LOGGER, "key-poll", "[MoidClient] key poll failed", e); }
                     com.moidclient.module.LiveStats stats = new com.moidclient.module.LiveStats(
                             ping, fps, cpsL, cpsR, CpsHud.getPeakLeft(), CpsHud.getPeakRight(),
                             w, a, s, d, space, shift, lmb, rmb,
                             com.moidclient.hud.tps.TpsHud.getCurrentTps());
                     com.google.gson.JsonObject previews = com.moidclient.module.ModuleRegistry.previews(configManager, stats);
                     networkPackets.broadcastLiveStats(ping, fps, cpsL, cpsR, w, a, s, d, space, shift, lmb, rmb, previews);
-                } catch (Exception e) { LOGGER.error("[MoidClient] live stats broadcast failed", e); }
+                } catch (Exception e) { TickLog.error(LOGGER, "live-stats", "[MoidClient] live stats broadcast failed", e); }
             }
         });
         // schedule initial window size probe without raw Thread - use tick counter

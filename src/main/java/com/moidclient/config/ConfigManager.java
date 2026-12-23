@@ -526,9 +526,7 @@ public class ConfigManager {
         return out;
     }
 
-    /** Every key handled explicitly in {@link #updateModule}. Anything else
-     * falls into {@code ModuleConfig.custom} (validated) so new options work
-     * without editing this file. Keep in sync when adding explicit fields. */
+    /** Hex color shape accepted for accent/theme/module color values. */
     private static final String HEX_PATTERN = "^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$";
 
     /**
@@ -589,26 +587,33 @@ public class ConfigManager {
     public void setOptionSchema(OptionSchema schema) {
         this.optionSchema = schema;
     }
-    private static final java.util.Set<String> KNOWN_MODULE_KEYS = java.util.Set.of(
-        "enabled", "x", "y", "scale", "opacity", "backgroundOpacity", "color",
-        "background", "backgroundColor", "textColor", "format", "shadow",
-        "fpsMode", "fpsDynamicColor", "tpsDynamicColor", "cpsMode", "cpsDynamicColor",
-        "keystrokesShowMouse", "keystrokesShowSpace", "keystrokesShowShift",
-        "keystrokesShowW", "keystrokesShowA", "keystrokesShowS", "keystrokesShowD",
-        "keystrokesShowCps", "keystrokesGap", "keystrokesOutline", "keystrokesPressedColor",
-        "fullbrightGamma", "blockOutlineWidth", "blockOutlineFade", "blockOutlineColor2",
-        "blockOutlineMode", "perspectiveSkipMode",
-        "hitboxPlayers", "hitboxHostiles", "hitboxPassives", "hitboxOther",
-        "hitboxEyeLine", "hitboxEyeLength", "hitboxPadding", "hitboxRenderRate",
-        "hitboxWidth", "hitboxOpacity", "hitboxRange",
-        "hitboxPlayersColor", "hitboxHostilesColor", "hitboxPassivesColor", "hitboxOtherColor",
-        "zoomMode", "zoomKey", "zoomLevel", "zoomMinLevel", "zoomMaxLevel",
-        "zoomScrollAdjust", "zoomScrollStep", "zoomCinematic", "zoomSmooth", "zoomSmoothOut", "zoomSmoothSpeed", "zoomLowerSensitivity",
-        "freelookMode", "freelookKey", "freelookSensitivity",
-        "potionColored", "potionShowAmplifier", "potionShowDuration", "potionShowAmbient",
-        "potionMaxEffects", "armorShowDurability", "armorDurabilityMode", "armorDynamicColor",
-        "armorLowWarn", "armorOrientation", "armorLabelSide", "sessionScope"
-    );
+    /**
+     * Keys backed by an explicit {@link ModuleConfig} field, i.e. the ones
+     * the four consumers must treat as reserved: definition seeding skips
+     * them, stale copies are stripped out of {@code custom}, WS patches route
+     * them to their field, and import flattening must not re-claim them.
+     *
+     * <p>Derived from the fields themselves instead of a hand-written list:
+     * the old 78-entry set had to be kept in sync by hand, and one forgotten
+     * entry silently dropped or shadowed a user's value (a new field not in
+     * the set landed unread in {@code custom}; a stale entry dropped a
+     * plugin's option of the same name). Only primitive option storage counts,
+     * so the {@code custom} map itself is never reserved.
+     */
+    private static final java.util.Set<String> KNOWN_MODULE_KEYS = computeKnownModuleKeys();
+
+    private static java.util.Set<String> computeKnownModuleKeys() {
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (java.lang.reflect.Field f : ModuleConfig.class.getDeclaredFields()) {
+            if (f.isSynthetic()) continue;
+            Class<?> t = f.getType();
+            if (t == boolean.class || t == int.class || t == long.class
+                    || t == double.class || t == float.class || t == String.class) {
+                keys.add(f.getName());
+            }
+        }
+        return java.util.Collections.unmodifiableSet(keys);
+    }
 
     public static boolean isKnownModuleKey(String key) {
         return key != null && KNOWN_MODULE_KEYS.contains(key);

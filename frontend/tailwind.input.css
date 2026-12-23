@@ -1,0 +1,4 @@
+/* Same three layers the Play CDN injected at runtime. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

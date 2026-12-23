@@ -127,4 +127,29 @@ public class ConfigManagerTest {
         assertFalse(config.getModule("zoom").custom.containsKey("zoomLevel"));
         assertTrue(config.getModule("zoom").custom.containsKey("mystery"));
     }
+
+    /**
+     * The reserved-key set is derived from ModuleConfig's own fields. This
+     * pins that derivation: an un-reserved field would swallow patch values
+     * into {@code custom} where no reader looks, and a wrongly reserved name
+     * would drop a plugin's option of the same name.
+     */
+    @Test
+    public void reservedKeysAreDerivedFromModuleFields() throws Exception {
+        for (java.lang.reflect.Field f : ConfigManager.ModuleConfig.class.getDeclaredFields()) {
+            if (f.isSynthetic()) continue;
+            Class<?> t = f.getType();
+            boolean optionTyped = t == boolean.class || t == int.class || t == long.class
+                    || t == double.class || t == float.class || t == String.class;
+            assertEquals("reservation mismatch for field '" + f.getName() + "'",
+                    optionTyped, ConfigManager.isKnownModuleKey(f.getName()));
+        }
+        // the storage map itself stays claimable by plugins
+        assertFalse(ConfigManager.isKnownModuleKey("custom"));
+        assertFalse(ConfigManager.isKnownModuleKey("mySlider"));
+        // representative legacy keys stay reserved
+        assertTrue(ConfigManager.isKnownModuleKey("enabled"));
+        assertTrue(ConfigManager.isKnownModuleKey("textColor"));
+        assertTrue(ConfigManager.isKnownModuleKey("zoomLevel"));
+    }
 }

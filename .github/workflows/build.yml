@@ -1,0 +1,56 @@
+name: build
+
+# Tests exist but nothing ran them on push - this does. One job per supported
+# Minecraft version (Stonecutter subprojects :26.1 / :26.2 / :26.3 / :26.4), plus a
+# fast frontend job that fails when Tailwind classes were added without
+# rebuilding webroot/tailwind.css (see frontend/README.md).
+
+on:
+  push:
+    branches: [ main, dev ]
+  pull_request:
+
+jobs:
+  frontend:
+    name: dashboard css coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check every class used in index.html/app.js exists in the compiled CSS
+        run: node frontend/check-classes.js
+
+  test:
+    name: "test ${{ matrix.version }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [ "26.1", "26.2", "26.3", "26.4" ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Make wrapper executable
+        run: chmod +x gradlew
+      - name: Test
+        run: ./gradlew ":${{ matrix.version }}:test" --console=plain
+      - name: Build jar
+        run: ./gradlew ":${{ matrix.version }}:build" --console=plain
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-${{ matrix.version }}
+          path: versions/${{ matrix.version }}/build/reports/tests/test/
+          if-no-files-found: ignore
+      - name: Upload jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: moid-client-${{ matrix.version }}
+          path: versions/${{ matrix.version }}/build/libs/*.jar

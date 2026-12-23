@@ -13,6 +13,8 @@ import java.util.function.Supplier;
 /**
  * Netty/Javalin HTTP & WebSocket server with dynamic port binding.
  * Attempts 18423..18450 inclusive, serves static assets from resources/webroot.
+ * Every /api/* route and the WebSocket require the per-launch access key
+ * carried in the dashboard URL - see {@link LocalAuth}.
  */
 public class ServerManager {
     private static final Logger LOGGER = LoggerFactory.getLogger("MoidClient/Server");
@@ -23,6 +25,8 @@ public class ServerManager {
     private final NetworkPackets network;
     private final Supplier<com.google.gson.JsonElement> moduleDefs;
     private final StatsRecorder stats;
+    /** Fresh key every launch; the dashboard URL carries it as ?t=. */
+    private final LocalAuth auth = new LocalAuth();
     private volatile com.moidclient.update.UpdateManager updates;
     private volatile Runnable restartHook;
     private Javalin app;
@@ -58,8 +62,9 @@ public class ServerManager {
         this.restartHook = restartHook;
     }
 
+    /** Authenticated dashboard URL (includes the per-launch access key). */
     public String getBaseUrl() {
-        return "http://localhost:" + activePort;
+        return auth.dashboardUrl(activePort);
     }
 
     /**
@@ -75,10 +80,11 @@ public class ServerManager {
                 this.app = candidate;
                 this.activePort = port;
                 LOGGER.info("==================================================");
-                LOGGER.info("[MoidClient] Web GUI running at http://localhost:{}", port);
-                LOGGER.info("[MoidClient] WebSocket at ws://localhost:{}/ws", port);
+                LOGGER.info("[MoidClient] Web GUI running at {}", auth.dashboardUrl(port));
+                LOGGER.info("[MoidClient] The URL contains your access key - needed for the dashboard and WebSocket");
+                LOGGER.info("[MoidClient] WebSocket at ws://localhost:{}/ws?t={}", port, auth.token());
                 LOGGER.info("==================================================");
-                System.out.println("[MoidClient] Web GUI running at http://localhost:" + port);
+                System.out.println("[MoidClient] Web GUI running at " + auth.dashboardUrl(port));
                 return;
             } catch (Exception e) {
                 LOGGER.warn("[MoidClient] Port {} unavailable, trying next: {}", port, e.getMessage());
@@ -106,10 +112,30 @@ public class ServerManager {
                 rule.allowHost("http://127.0.0.1:" + port);
             }));
         }).ws("/ws", ws -> {
-            ws.onConnect(ctx -> network.onConnect(ctx));
+            ws.onConnect(ctx -> {
+                // Validate BEFORE network.onConnect: that sends the full config
+                // (SYNC_CONFIG), so a rejected socket must never get that far.
+                if (!auth.allows(ctx, port)) {
+                    LOGGER.warn("[MoidClient] Rejected WebSocket from {} (bad key/origin/host)", ctx.host());
+                    try { ctx.closeSession(4401, "unauthorized"); } catch (Exception ignored) {}
+                    return;
+                }
+                network.onConnect(ctx);
+            });
             ws.onClose(ctx -> network.onClose(ctx));
             ws.onMessage(ctx -> network.onMessage(ctx, ctx.message()));
-        })          .get("/api/config", ctx -> ctx.contentType("application/json").result(config.toJson().toString()))
+        })
+          // Every API route needs the per-launch key + a localhost Host/Origin.
+          // CORS alone is not enough: it only gates reads, and simple POSTs /
+          // WebSockets bypass it - this is what actually stops a drive-by page.
+          .before("/api/*", ctx -> {
+              if (!auth.allows(ctx, port)) {
+                  LOGGER.warn("[MoidClient] Rejected {} {} from host '{}' (bad key/origin/host)",
+                          ctx.method(), ctx.path(), ctx.host());
+                  ctx.status(401).contentType("application/json").result("{\"error\":\"unauthorized\"}");
+              }
+          })
+          .get("/api/config", ctx -> ctx.contentType("application/json").result(config.toJson().toString()))
           .get("/api/modules", ctx -> {
               if (moduleDefs != null) {
                   try {

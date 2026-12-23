@@ -1,6 +1,22 @@
 ﻿// Moid Client - HUD Editor + inline pickers, center fix, drag fix, no X/Y in card
-const MOID_APP_VERSION='1.4.0';
+const MOID_APP_VERSION='1.5.0';
 console.log('[MoidClient] app.js '+MOID_APP_VERSION);
+// Per-launch access key, carried as ?t= in the game-log URL. Persisted in
+// sessionStorage so reloads and extra tabs keep working; every API call and
+// the WebSocket must present it or the local server answers 401/closes (4401).
+const AUTH_TOKEN=(()=>{
+  try{
+    const q=new URLSearchParams(location.search).get('t');
+    if(q){ sessionStorage.setItem('moidToken',q); return q; }
+    return sessionStorage.getItem('moidToken')||'';
+  }catch(e){ return ''; }
+})();
+function withToken(path){
+  if(!AUTH_TOKEN) return path;
+  return path+(path.includes('?')?'&':'?')+'t='+encodeURIComponent(AUTH_TOKEN);
+}
+// Same shape as fetch(), so every call site stays a one-line swap.
+function api(path,opts){ return fetch(withToken(path),opts); }
 // Generic icon library keyed by icon NAME (from each module's definition()).
 // No module ids here - iconFor() resolves via the served metadata.
 const ICONS = {
@@ -31,7 +47,7 @@ let MODULE_ORDER = [];
 let defsLoaded = false;
 async function loadModuleDefs(){
   try{
-    const res = await fetch('/api/modules');
+    const res = await api('/api/modules');
     if(!res.ok) throw new Error('http '+res.status);
     const defs = await res.json();
     if(!Array.isArray(defs) || !defs.length) throw new Error('empty defs');
@@ -378,7 +394,7 @@ function syncEditorItems(){
   const posEl=document.querySelector('#editorPos'); if(posEl) posEl.textContent = selMod ? `${selMod.x}, ${selMod.y} - ${(selMod.scale||1).toFixed(2)}x` : '-';
   const ex=document.querySelector('#editorX'); if(ex && document.activeElement!==ex) ex.value = selMod ? selMod.x : 10;
   const ey=document.querySelector('#editorY'); if(ey && document.activeElement!==ey) ey.value = selMod ? selMod.y : 10;
-  }catch(e){ console.error('[MoidClient] syncEditorItems error', e); try{ fetch('/api/log', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({level:'error', msg: 'syncEditorItems '+String(e), stack: e.stack})}); }catch(e2){} }
+  }catch(e){ console.error('[MoidClient] syncEditorItems error', e); try{ api('/api/log', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({level:'error', msg: 'syncEditorItems '+String(e), stack: e.stack})}); }catch(e2){} }
 }
 function syncEditorItem(){ try{ syncEditorItems(); }catch(e){ console.error('[MoidClient] syncEditorItem error', e); } }
 // Dot-grid cursor glow: the bright dot layer is masked to a circle around
@@ -1252,13 +1268,29 @@ function handleSync(data){
 }
 function connect(){
   const proto=location.protocol==='https:'?'wss:':'ws:';
-  const url=proto+'//'+location.host+'/ws';
+  if(!AUTH_TOKEN){
+    // Bare host URL (no ?t=): the server rejects everything without the key,
+    // so don't hammer it with reconnects - say what's missing instead.
+    setConnection(false);
+    $('#wsUrl').textContent='missing access key';
+    showBanner('Missing access key - open the URL from the game log (press K in-game).');
+    return;
+  }
+  const url=proto+'//'+location.host+'/ws?t='+encodeURIComponent(AUTH_TOKEN);
   $('#wsUrl').textContent=url.replace('wss://','ws://');
   wsAttempts++;
   try{ if(ws && ws.readyState!==3) ws.close(); }catch(e){}
   const sock=ws=new WebSocket(url);
   sock.onopen=()=>{ if(ws!==sock) return; setConnection(true); const q=pendingOut; pendingOut=[]; for(const m of q){ try{ if(ws===sock&&ws.readyState===1) ws.send(m); }catch(e){} } };
-  sock.onclose=()=>{ if(ws!==sock) return; setConnection(false); if(reconnectTimer) clearTimeout(reconnectTimer); reconnectTimer=setTimeout(connect,2000); };
+  sock.onclose=(ev)=>{ if(ws!==sock) return; setConnection(false);
+    if(ev && ev.code===4401){
+      // Rejected key (game relaunched with a new one): reconnecting would loop
+      // forever - send the user back to the game log for the fresh URL.
+      $('#wsUrl').textContent='access key rejected';
+      showBanner('Access key rejected - the game was restarted. Open the URL from the game log (press K in-game).');
+      return;
+    }
+    if(reconnectTimer) clearTimeout(reconnectTimer); reconnectTimer=setTimeout(connect,2000); };
   sock.onerror=()=>{ if(ws!==sock) return; setConnection(false); };
   sock.onmessage=ev=>{
     try{ const msg=JSON.parse(ev.data); if(msg.type==='SYNC_CONFIG') handleSync(msg.data); if(msg.type==='WINDOW_SIZE') handleWindowSize(msg.data); if(msg.type==='EXPORT_CONFIG') downloadJson(msg.data,'moid-client.json'); if(msg.type==='LIVE_STATS') handleLiveStats(msg.data); if(msg.type==='UPDATE_STATUS') renderUpdateStatus(msg.data); }catch(e){ console.error(e); }
@@ -1279,7 +1311,7 @@ function statsCurrentSessionId(){
 }
 async function loadStats(){
   try{
-    const r=await fetch('/api/stats');
+    const r=await api('/api/stats');
     if(!r.ok) return;
     statsCache=await r.json();
   }catch(e){ return; }
@@ -1455,7 +1487,7 @@ document.addEventListener('change', e=>{
 document.addEventListener('click', e=>{
   if(e.target && e.target.id==='statsDelete'){
     if(!confirm('Delete all recorded statistics?')) return;
-    fetch('/api/stats/clear', {method:'POST'}).then(()=>loadStats()).catch(()=>{});
+    api('/api/stats/clear', {method:'POST'}).then(()=>loadStats()).catch(()=>{});
   }
 });
 function retryNow(){
@@ -1469,7 +1501,7 @@ function updBusy(){ return !!updState && (updState.phase==='CHECKING'||updState.
 function setUpdMsg(t){ const m=$('#updMsg'); if(m) m.textContent=t; }
 async function refreshUpdateStatus(){
   try{
-    const r=await fetch('/api/update/status');
+    const r=await api('/api/update/status');
     if(!r.ok) return;
     renderUpdateStatus(await r.json());
   }catch(e){}
@@ -1478,21 +1510,21 @@ async function updCheck(){
   if(updBusy()) return;
   setUpdMsg('Checking GitHub releases…');
   try{
-    const r=await fetch('/api/update/check',{method:'POST'});
+    const r=await api('/api/update/check',{method:'POST'});
     if(!r.ok) throw new Error('http '+r.status);
     renderUpdateStatus(await r.json());
   }catch(e){ setUpdMsg('Check failed — offline? Nothing was changed.'); }
 }
 async function updDownload(){
   try{
-    const r=await fetch('/api/update/download',{method:'POST'});
+    const r=await api('/api/update/download',{method:'POST'});
     const j=await r.json();
     if(!j.started) setUpdMsg('Download did not start — check again first.');
   }catch(e){ setUpdMsg('Download failed to start.'); }
 }
 async function updDiscard(){
   try{
-    const r=await fetch('/api/update/discard',{method:'POST'});
+    const r=await api('/api/update/discard',{method:'POST'});
     renderUpdateStatus(await r.json());
   }catch(e){}
 }
@@ -1500,7 +1532,7 @@ async function updRestart(){
   const v=updState&&updState.latest ? 'v'+updState.latest : 'the update';
   if(!confirm('Restart Minecraft now to apply '+v+'? The game will close and the new jar swaps in before you relaunch.')) return;
   setUpdMsg('Restarting to apply the update… you can close this tab.');
-  try{ await fetch('/api/update/restart',{method:'POST'}); }catch(e){}
+  try{ await api('/api/update/restart',{method:'POST'}); }catch(e){}
 }
 function updManualHtml(s){
   const staged=escAttr(s.stagedFile||'');
